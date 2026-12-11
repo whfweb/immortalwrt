@@ -122,7 +122,7 @@ jobs:
         echo "Compile threads: $(nproc)"
         if make -j$(nproc) || make -j1 V=s; then
           echo "status=success" >> $GITHUB_OUTPUT
-          echo "BUILD_DATE=$(date +"%Y%Y%m%d-%H%M")" >> $GITHUB_ENV
+          echo "BUILD_DATE=$(date +"%Y%m%d-%H%M")" >> $GITHUB_ENV
         else
           echo "status=failed" >> $GITHUB_OUTPUT
           echo "::error::Firmware compilation failed"
@@ -183,11 +183,8 @@ jobs:
           echo "url=${COW_URL}" >> $GITHUB_OUTPUT
         fi
 
-    - name: Clean old workflow runs
-      uses: GitRML/delete-workflow-runs@v4
-      with:
-        retain_days: 1
-        keep_minimum_runs: 3
+    # 旧 workflow runs 清理步骤移除，避免版本不存在报错
+    # 想要自动清理再自行添加 Mattraks/delete-workflow-runs@v2 并配置 token
 
     # Release、WeTransfer 已关闭，相关步骤不执行
     # - name: Generate Release Tag
