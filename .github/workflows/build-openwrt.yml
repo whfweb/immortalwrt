@@ -27,11 +27,9 @@ env:
   DIY_P2_SH: diy-part2.sh
 
   # 功能开关
-  # 需要 SSH 调试时，可在 workflow 页面手动输入 true，或临时改成 true
   ssh: false
   UPLOAD_BIN_DIR: true
   UPLOAD_FIRMWARE: true
-  # git.io 短链已不可靠，默认关闭；需要时再手动改成 true
   UPLOAD_COWTRANSFER: false
   UPLOAD_WETRANSFER: false
   UPLOAD_RELEASE: false
@@ -54,17 +52,9 @@ jobs:
         sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
         sudo apt-get -qq update
         sudo apt-get -qq install -y \
-          ack antlr3 asciidoc autoconf automake autopoint binutils bison \
-          build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler \
-          ecj fastjar file flex g++ gawk gcc-multilib g++-multilib gettext git \
-          gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 \
-          libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
-          libncurses-dev libncurses5-dev libpython3-dev libreadline-dev \
-          libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp \
-          nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip \
-          python3-ply python3-docutils python3-pyelftools python3-setuptools \
-          qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
-          uglifyjs upx-ucl unzip util-linux vim wget xmlto xxd zlib1g-dev
+          build-essential flex bison gawk git gettext libssl-dev \
+          libncurses-dev rsync unzip wget python3 python3-setuptools \
+          swig file cpio
         sudo apt-get -qq autoremove --purge
         sudo apt-get -qq clean
         sudo timedatectl set-timezone "$TZ"
@@ -160,15 +150,12 @@ jobs:
       if: env.UPLOAD_COWTRANSFER != 'true'
       run: echo "Cowtransfer upload disabled; use GitHub Artifacts instead."
 
-    # 如需启用，把 UPLOAD_COWTRANSFER 改为 true。
-    # 不再使用 git.io/file-transfer；启用前请核对 Release 资产文件名。
     - name: Upload to Cowtransfer (optional)
       id: cow
       if: steps.organize.outputs.ok == '1' && env.UPLOAD_COWTRANSFER == 'true'
       run: |
         set -e
         TRANSFER_VERSION=0.4.17
-        # 资产名以 Release 页面为准；这里使用常见命名
         curl -fL --retry 3 -o transfer.tar.gz \
           "https://github.com/Mikubill/transfer/releases/download/v${TRANSFER_VERSION}/transfer_${TRANSFER_VERSION}_linux_amd64.tar.gz"
         tar -xzf transfer.tar.gz
@@ -183,10 +170,7 @@ jobs:
           echo "url=${COW_URL}" >> $GITHUB_OUTPUT
         fi
 
-    # 旧 workflow runs 清理步骤移除，避免版本不存在报错
-    # 想要自动清理再自行添加 Mattraks/delete-workflow-runs@v2 并配置 token
-
-    # Release、WeTransfer 已关闭，相关步骤不执行
+    # Release、WeTransfer 已关闭
     # - name: Generate Release Tag
     # - name: Create Github Release
     # - name: Upload to WeTransfer
