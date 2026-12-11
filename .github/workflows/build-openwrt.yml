@@ -1,5 +1,5 @@
 # Copyright (c) 2019-2020 P3TERX <https://p3terx.com>
-# Modified for Linksys WRT32X mvebu | ImmortalWrt master branch
+# Modified for Linksys WRT32X mvebu | ImmortalWrt openwrt-25.12 branch
 # MIT License
 name: Build ImmortalWrt-WRT32X
 
@@ -10,14 +10,14 @@ on:
 #    types: published
 #  push:
 #    branches:
-#      - master
+#      - openwrt-25.12
 #  schedule:
 #    - cron: 0 8 * * 5
 #  watch:
 #    types: started
 
 env:
-  # 新版 ImmortalWrt 源码地址
+  # ImmortalWrt 源码地址
   REPO_URL: https://github.com/whfweb/immortalwrt.git
   REPO_BRANCH: openwrt-25.12
 
@@ -27,10 +27,12 @@ env:
   DIY_P2_SH: diy-part2.sh
 
   # 功能开关
-  ssh: true
+  # 需要 SSH 调试时，可在 workflow 页面手动输入 true，或临时改成 true
+  ssh: false
   UPLOAD_BIN_DIR: true
   UPLOAD_FIRMWARE: true
-  UPLOAD_COWTRANSFER: true
+  # git.io 短链已不可靠，默认关闭；需要时再手动改成 true
+  UPLOAD_COWTRANSFER: false
   UPLOAD_WETRANSFER: false
   UPLOAD_RELEASE: false
 
@@ -51,7 +53,18 @@ jobs:
       run: |
         sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
         sudo apt-get -qq update
-        sudo apt-get -qq install $(curl -fsSL git.io/depends-ubuntu-latest)
+        sudo apt-get -qq install -y \
+          ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+          build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler \
+          ecj fastjar file flex g++ gawk gcc-multilib g++-multilib gettext git \
+          gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 \
+          libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
+          libncurses-dev libncurses5-dev libpython3-dev libreadline-dev \
+          libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp \
+          nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip \
+          python3-ply python3-docutils python3-pyelftools python3-setuptools \
+          qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
+          uglifyjs upx-ucl unzip util-linux vim wget xmlto xxd zlib1g-dev
         sudo apt-get -qq autoremove --purge
         sudo apt-get -qq clean
         sudo timedatectl set-timezone "$TZ"
@@ -104,11 +117,17 @@ jobs:
     - name: Compile firmware
       id: build_step
       run: |
+        set -o pipefail
         cd openwrt
         echo "Compile threads: $(nproc)"
-        make -j$(nproc) || make -j1 V=s
-        echo "status=success" >> $GITHUB_OUTPUT
-        echo "BUILD_DATE=$(date +"%Y%m%d-%H%M")" >> $GITHUB_ENV
+        if make -j$(nproc) || make -j1 V=s; then
+          echo "status=success" >> $GITHUB_OUTPUT
+          echo "BUILD_DATE=$(date +"%Y%Y%m%d-%H%M")" >> $GITHUB_ENV
+        else
+          echo "status=failed" >> $GITHUB_OUTPUT
+          echo "::error::Firmware compilation failed"
+          exit 1
+        fi
 
     - name: Check disk space
       if: success() || failure()
@@ -137,22 +156,40 @@ jobs:
         name: ImmortalWrt_Firmware-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}
         path: ${{ env.FIRMWARE_DIR }}
 
-    - name: Upload to Cowtransfer (CN fast download)
+    - name: Cowtransfer disabled
+      if: env.UPLOAD_COWTRANSFER != 'true'
+      run: echo "Cowtransfer upload disabled; use GitHub Artifacts instead."
+
+    # 如需启用，把 UPLOAD_COWTRANSFER 改为 true。
+    # 不再使用 git.io/file-transfer；启用前请核对 Release 资产文件名。
+    - name: Upload to Cowtransfer (optional)
       id: cow
       if: steps.organize.outputs.ok == '1' && env.UPLOAD_COWTRANSFER == 'true'
       run: |
-        curl -fsSL git.io/file-transfer | sh
+        set -e
+        TRANSFER_VERSION=0.4.17
+        # 资产名以 Release 页面为准；这里使用常见命名
+        curl -fL --retry 3 -o transfer.tar.gz \
+          "https://github.com/Mikubill/transfer/releases/download/v${TRANSFER_VERSION}/transfer_${TRANSFER_VERSION}_linux_amd64.tar.gz"
+        tar -xzf transfer.tar.gz
+        chmod +x transfer
+        ./transfer --version
         ./transfer cow --block 2621440 -s -p 64 --no-progress ${FIRMWARE_DIR} 2>&1 | tee cow.log
-        echo "::warning file=cowtransfer::$(grep https cow.log)"
-        echo "url=$(grep https cow.log | awk '{print $NF}')" >> $GITHUB_OUTPUT
+        COW_URL=$(grep -Eo 'https://[^ ]+' cow.log | tail -1 || true)
+        if [ -z "$COW_URL" ]; then
+          echo "::warning::Cowtransfer upload finished, but no URL was found in cow.log"
+        else
+          echo "::warning file=cowtransfer::${COW_URL}"
+          echo "url=${COW_URL}" >> $GITHUB_OUTPUT
+        fi
 
     - name: Clean old workflow runs
-      uses: GitRML/delete-workflow-runs@main
+      uses: GitRML/delete-workflow-runs@v4
       with:
         retain_days: 1
         keep_minimum_runs: 3
 
-    # Release、WeTransfer 已关闭，相关步骤全部注释不执行
+    # Release、WeTransfer 已关闭，相关步骤不执行
     # - name: Generate Release Tag
     # - name: Create Github Release
     # - name: Upload to WeTransfer
