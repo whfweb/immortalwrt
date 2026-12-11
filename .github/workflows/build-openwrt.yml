@@ -19,7 +19,7 @@ on:
 env:
   # 新版 ImmortalWrt 源码地址
   REPO_URL: https://github.com/whfweb/immortalwrt.git
-  REPO_BRANCH: master
+  REPO_BRANCH: openwrt-25.12
 
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: config/ssr.config
